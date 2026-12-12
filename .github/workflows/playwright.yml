@@ -1,0 +1,72 @@
+name: Playwright E2E Tests
+
+# Événements qui déclenchent le pipeline automatiquement
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Ajoute un bouton "Run workflow" manuel dans l'onglet Actions de GitHub (idéal pour les démos)
+  workflow_dispatch:
+  # Optionnel en entreprise (régression nocturne) : décommenter pour exécuter tous les lundis à 6h UTC
+  # schedule:
+  #   - cron: '0 6 * * 1'
+
+jobs:
+  e2e-tests:
+    name: E2E (${{ matrix.browser }})
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+
+    # Exécute Chromium et Firefox dans deux jobs parallèles séparés
+    strategy:
+      # Ne coupe pas l'autre navigateur si l'un des deux échoue (permet un diagnostic cross-browser complet)
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+
+    steps:
+      # 1. Récupération du code du dépôt
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Installation de Node.js 24 avec cache npm intégré pour accélérer les builds
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      # 3. Installation déterministe des dépendances (strictement basée sur package-lock.json)
+      - name: Install dependencies
+        run: npm ci
+
+      # 4. Fail Fast : vérification statique TypeScript avant d'installer les navigateurs
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      # 5. Téléchargement uniquement du navigateur assigné à ce job + ses libs système Linux
+      - name: Install Playwright ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      # 6. Exécution de la suite complète sur le navigateur ciblé
+      - name: Run Playwright tests (${{ matrix.browser }})
+        run: npx playwright test --project=${{ matrix.browser }}
+
+      # 7. Archivage systématique du rapport HTML interactif (nom unique par navigateur obligatoire en v4)
+      - name: Upload HTML report (${{ matrix.browser }})
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: playwright-report/
+          retention-days: 14
+
+      # 8. En cas d'échec uniquement, archivage des captures d'écran, vidéos et traces Playwright
+      - name: Upload failure artifacts (${{ matrix.browser }})
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results-${{ matrix.browser }}
+          path: test-results/
+          retention-days: 7

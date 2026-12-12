@@ -1,0 +1,12 @@
+
+# Dépendances Node
+node_modules/
+
+# Rapports et artefacts générés par Playwright lors des exécutions
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Variables d'environnement locales (mots de passe, clés API)
+.env
